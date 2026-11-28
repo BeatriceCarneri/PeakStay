@@ -69,6 +69,10 @@ def write_fields(fields: dict) -> None:
     st.markdown("  \n".join(lines))
 
 
+def reset_discarded() -> None:
+    """Clear discarded shelters when any filter changes."""
+    st.session_state["discarded_indices"] = []
+
 
 def reset_filters() -> None:
     """Reset optional filters and discarded shelters when changing region."""
@@ -77,7 +81,7 @@ def reset_filters() -> None:
     st.session_state.pop("altitude_range", None)
     st.session_state["use_season"] = False
     st.session_state["selected_seasons"] = []
-    st.session_state["discarded_indices"] = []
+    reset_discarded()
 
 
 def render_filters(df: pd.DataFrame):
@@ -100,11 +104,12 @@ def render_filters(df: pd.DataFrame):
         index=None,
         placeholder="Any",
         key="selected_municipality",
+        on_change=reset_discarded,
     )
 
     # 3) Altitude range: optional
     altitude_min = altitude_max = None
-    if st.checkbox("I have a preferred altitude", key="use_altitude"):
+    if st.checkbox("I have a preferred altitude", key="use_altitude", on_change=reset_discarded):
         low = math.floor(region_df["altitude_geo"].min() / ALTITUDE_STEP) * ALTITUDE_STEP
         high = math.ceil(region_df["altitude_geo"].max() / ALTITUDE_STEP) * ALTITUDE_STEP
         altitude_min, altitude_max = st.slider(
@@ -114,12 +119,13 @@ def render_filters(df: pd.DataFrame):
             value=(low, high),
             step=ALTITUDE_STEP,
             key="altitude_range",
+            on_change=reset_discarded,
         )
 
     # 4) Opening season: optional, multiple unless "year-round" is selected
     seasons = []
-    if st.checkbox("I have a preferred opening season", key="use_season"):
-        present = {s for seasons_set in df["seasons"].dropna() for s in seasons_set}
+    if st.checkbox("I have a preferred opening season", key="use_season", on_change=reset_discarded):
+        present = {s for seasons_set in region_df["seasons"].dropna() for s in seasons_set}
         available_seasons = sorted(
             present,
             key=lambda s: SEASON_ORDER.index(s) if s in SEASON_ORDER else len(SEASON_ORDER),
@@ -134,17 +140,18 @@ def render_filters(df: pd.DataFrame):
             options = available_seasons
 
         seasons = st.multiselect(
-            "Opening season",
-            options=options,
-            format_func=lambda s: s.capitalize(),
-            placeholder="Any",
-            key="selected_seasons",
-        )
+                "Opening season",
+                options=options,
+                format_func=lambda s: s.capitalize(),
+                placeholder="Any",
+                key="selected_seasons",
+                on_change=reset_discarded,
+            )
     else:
         st.session_state.pop("selected_seasons", None)
 
-    find_clicked = st.button("Find shelters")
-    return region, municipality, altitude_min, altitude_max, seasons, find_clicked
+    return region, municipality, altitude_min, altitude_max, seasons
+
 
 
 def render_shelter_card(idx, row: pd.Series, has_more: bool) -> None:
@@ -208,16 +215,14 @@ st.caption("A recommender for CAI mountain shelters")
 col_filters, col_results = st.columns([1, 2], gap="large")
 
 with col_filters:
-    region, municipality, alt_min, alt_max, seasons, find_clicked = render_filters(df)
+    region, municipality, alt_min, alt_max, seasons = render_filters(df)
 
 with col_results:
     st.subheader("Recommended Shelters")
 
-    # Computed on every rerun (outside the button) so filters persist
     result = recommend(df, region, municipality, alt_min, alt_max, seasons)
 
-    # Indices of shelters the user has already replaced
-    if "discarded_indices" not in st.session_state or find_clicked:
+    if "discarded_indices" not in st.session_state:
         st.session_state.discarded_indices = []
 
     available = result[~result.index.isin(st.session_state.discarded_indices)]
