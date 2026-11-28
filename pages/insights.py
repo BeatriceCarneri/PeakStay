@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
+from scipy import stats as sps
 
 from peakstay.data import load_all_shelters
 
@@ -77,7 +78,19 @@ def compute_bivouacs_stats(df: pd.DataFrame) -> dict:
         "mean": float(np.mean(altitudes)),
         "median": float(np.median(altitudes)),
         "max": float(np.max(altitudes)),
+        "std": float(np.std(altitudes, ddof=1)) if altitudes.size > 1 else 0.0,
+        "q1": float(np.percentile(altitudes, 25)),
+        "q3": float(np.percentile(altitudes, 75)),
     }
+
+
+def compute_beds_correlation(df: pd.DataFrame) -> dict:
+    """Spearman correlation between altitude and beds (empty dict if not computable)."""
+    valid = df.dropna(subset=["altitude_geo", BEDS_COL])
+    if len(valid) < 3 or valid["altitude_geo"].nunique() < 2 or valid[BEDS_COL].nunique() < 2:
+        return {}
+    rho, p_value = sps.spearmanr(valid["altitude_geo"], valid[BEDS_COL])
+    return {"rho": float(rho), "p_value": float(p_value), "n": len(valid)}
 
 
 # --- PLOTS --------------------------------------------------------------------
@@ -136,6 +149,14 @@ def plot_beds_vs_altitude(df: pd.DataFrame, scope: str) -> Figure:
             edgecolors="black",
             zorder=3,
         )
+
+        if len(valid) >= 3 and altitudes.nunique() > 1:
+            fit = sps.linregress(altitudes, beds)
+            x_line = np.linspace(altitudes.min(), altitudes.max(), 100)
+            ax.plot(x_line, fit.intercept + fit.slope * x_line,
+                    color="#D9534F", linestyle="--", linewidth=1.8,
+                    label=f"Linear fit (slope: {fit.slope * 100:.2f} beds / 100 m)")
+            ax.legend()
 
         if scope != ITALY and "alias" in valid.columns and len(valid) <= MAX_LABELLED_POINTS:
             for name, x, y in zip(valid["alias"], altitudes, beds):
