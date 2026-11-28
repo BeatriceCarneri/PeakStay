@@ -3,16 +3,6 @@
 import numpy as np
 import pandas as pd
 
-# Season chosen by the user -> opening seasons (from the data) that satisfy it.
-# A shelter open all year ("annuale") is also open in summer and in winter.
-SEASON_FILTERS = {
-    "Summer": {"estiva", "annuale"},
-    "Winter": {"invernale", "annuale"},
-    "Weekends": {"fine settimana"},
-    "Christmas period": {"periodo natalizio"},
-    "Spring ski touring": {"scialpinismo primaverile"},
-}
-
 
 def geo_score(df, municipality):
     """Score from 0 to 1 for how close each shelter is to the search area."""
@@ -28,38 +18,18 @@ def altitude_score(df, target_altitude_min=None, target_altitude_max=None):
 
     if target_altitude_min is None:
         target_altitude_min = np.nanmin(alt)
+
     if target_altitude_max is None:
         target_altitude_max = np.nanmax(alt)
 
     span = target_altitude_max - target_altitude_min
-    # "relative error" between 0 and 1
+
+    if span == 0:
+        score = np.where(alt == target_altitude_max, 1.0, 0.0)
+        return pd.Series(score, index=df.index)
+    
+    # "relative error" between 0 and 1:
     score = 1.0 - (target_altitude_max - alt) / span
-    score = np.nan_to_num(score, nan=0.0)
-    score = np.where((score >= 0.0) & (score <= 1.0), score, 0.0)
-    return pd.Series(score, index=df.index)
-
-
-def category_score(df, target_category):
-    """Score from 0 to 1 based on ASCII distance using ord() between categories A and E."""
-    if "category" not in df.columns or not target_category:
-        return pd.Series(0.0, index=df.index)
-
-    target_char = str(target_category).strip().upper()[0]
-    target_code = ord(target_char)
-
-    # Convert the first letter of each category to its ASCII code (A=65 ... E=69)
-    cat_codes = (
-        df["category"]
-        .fillna("E")
-        .astype(str)
-        .str.strip()
-        .str.upper()
-        .apply(lambda x: ord(x[0]) if len(x) > 0 else ord("E"))
-        .to_numpy(dtype=float)
-    )
-
-    # Distance between A (65) and E (69) is 4
-    score = 1.0 - (target_code - cat_codes) / 4.0
     score = np.nan_to_num(score, nan=0.0)
     score = np.where((score >= 0.0) & (score <= 1.0), score, 0.0)
     return pd.Series(score, index=df.index)
@@ -78,7 +48,7 @@ def recommend(df, region, municipality=None, target_altitude_min=None, target_al
         sub = sub[sub["altitude_geo"] <= target_altitude_max]
 
     if seasons:
-        selected = set(seasons)
+        selected = set(seasons) | {"year-round"}
         sub = sub[
             sub["seasons"].apply(
                 lambda s: bool(selected & set(s)) if isinstance(s, (set, list)) else False
