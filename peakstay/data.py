@@ -8,7 +8,7 @@ import streamlit as st
 from peakstay.api import fetch_all_shelters, load_raw, save_raw
 from peakstay.cleaning import build_dataframe, clean_altitude, normalize_text
 
-RAW_PATH = Path(__file__).parent.parent / "data" / "raw" / "shelters.json"
+RAW_PATH = Path(__file__).parent.parent / "data" / "shelters.json"
 
 
 @st.cache_data
