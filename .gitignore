@@ -1,6 +1,5 @@
 # downloaded data: can be regenerated with the script
-data/raw/
-data/processed/
+data/*.json
 
 # secrets
 .env
