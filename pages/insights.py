@@ -26,7 +26,7 @@ DETAIL_FIELDS = {
     "altitude_geo": "Altitude (m)",
     "category": "Category",
     "seasons": "Opening",
-    "region_geo" : "Region",
+    "region_geo": "Region",
     "province_geo": "Province",
     "municipality_geo": "Municipality",
     "locality_geo": "Locality",
@@ -163,7 +163,6 @@ def plot_cumulative_by_year(df: pd.DataFrame, scope: str) -> Figure:
     if YEAR_COL not in df.columns:
         return empty_figure("Construction year not available")
 
-    # Extract a 4-digit year (handles both "1974" and "12/08/1974")
     years = df[YEAR_COL].dropna().astype(str).str.extract(r"(\d{4})")[0].dropna().astype(int)
     if years.empty:
         return empty_figure(f"No data for {scope}")
@@ -274,7 +273,6 @@ event = st.dataframe(
         "municipality_geo": "Municipality",
     }
 )
-
 
 if event.selection.rows:
     show_bivouac_details(df_scope.iloc[event.selection.rows[0]])
