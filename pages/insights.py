@@ -86,12 +86,11 @@ def compute_bivouacs_stats(df: pd.DataFrame) -> dict:
 
 def compute_beds_correlation(df: pd.DataFrame) -> dict:
     """Spearman correlation between altitude and beds (empty dict if not computable)."""
-    valid = df.dropna(subset=["altitude_geo", BEDS_COL])
+    valid = df[["altitude_geo", BEDS_COL]].apply(pd.to_numeric, errors="coerce").dropna()
     if len(valid) < 3 or valid["altitude_geo"].nunique() < 2 or valid[BEDS_COL].nunique() < 2:
         return {}
     rho, p_value = sps.spearmanr(valid["altitude_geo"], valid[BEDS_COL])
     return {"rho": float(rho), "p_value": float(p_value), "n": len(valid)}
-
 
 # --- PLOTS --------------------------------------------------------------------
 # All plot functions receive the bivouacs already filtered by scope;
@@ -255,11 +254,13 @@ else:
 stats = compute_bivouacs_stats(df_scope)
 if stats:
     st.subheader(f"Key indicators for {scope}")
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Total number of bivouacs", stats["count"])
-    c2.metric("Average Altitude", f"{int(stats['mean'])} m")
-    c3.metric("Median Altitude", f"{int(stats['median'])} m")
-    c4.metric("Maximum Altitude", f"{int(stats['max'])} m")
+    c2.metric("Average Altitude", f"{stats['mean']:.0f} m")
+    c3.metric("Median Altitude", f"{stats['median']:.0f} m")
+    c4.metric("Maximum Altitude", f"{stats['max']:.0f} m")
+    c5.metric("Std. deviation", f"{stats['std']:.0f} m")
+    st.caption(f"Interquartile range: {stats['q1']:.0f} – {stats['q3']:.0f} m")
 
 st.divider()
 
@@ -270,6 +271,13 @@ with col_left:
     show_figure(plot_altitude_histogram(df_scope, scope))
 with col_right:
     show_figure(plot_beds_vs_altitude(df_scope, scope))
+    corr = compute_beds_correlation(df_scope)
+    if corr:
+        st.caption(
+            f"Spearman ρ = {corr['rho']:.2f} (p = {corr['p_value']:.3f}, n = {corr['n']})"
+        )
+    else:
+        st.caption("Not enough data to compute the correlation.")
 
 st.divider()
 show_figure(plot_cumulative_by_year(df_scope, scope))
