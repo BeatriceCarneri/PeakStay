@@ -21,7 +21,6 @@ def parse_seasons(blocks):
     seasons = set()
     for block in blocks or []:
         raw_type = (block.get("attributes") or {}).get("type")
-        # `type` is a JSON list stored as a string, e.g. '["annuale"]'
         try:
             values = json.loads(raw_type) if isinstance(raw_type, str) else (raw_type or [])
         except json.JSONDecodeError:
@@ -36,7 +35,7 @@ def parse_seasons(blocks):
 
 def flatten(shelter):
     """Turn one shelter into a flat dict: id_cai, title, seasons and one key per field."""
-    media_list = shelter.get("media", [])
+    media_list = shelter.get("media") or []
     image_url = media_list[0].get("original_url") if media_list else None
 
     row = {
@@ -44,12 +43,12 @@ def flatten(shelter):
         "title": shelter["title"],
         "image_url": image_url,
     }
-    for f in shelter["fields"]:
+    fields = shelter.get("fields") or []
+    for f in fields:
         row[f["name"]] = f["value"]
 
-    # The opening time has no plain value: its seasons are in the field's `data` blocks
     opening = next(
-        (f.get("data") for f in shelter["fields"] if f["name"] == "openingTime_contact"),
+        (f.get("data") for f in fields if f.get("name") == "openingTime_contact"),
         None,
     )
     row["seasons"] = parse_seasons(opening)
@@ -95,5 +94,4 @@ def normalize_text(df):
             s = df[col].str.strip()
             df[col] = s.groupby(s.str.lower(), dropna=False).transform(pick_best)
             df[col] = df[col].str[0].str.upper() + df[col].str[1:]
-
     return df
