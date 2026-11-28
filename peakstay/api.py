@@ -24,12 +24,9 @@ def fetch_all_shelters(delay=0.2):
     page = 1
     while True:
         results = fetch_page(page)
-
-        # 1) add the shelters of this page to the list
         shelters.extend(results["data"])
 
-        # 2) stop when this was the last page
-        if results["current_page"] == results["last_page"]:
+        if results["current_page"] >= results["last_page"]:
             break
 
         page += 1
