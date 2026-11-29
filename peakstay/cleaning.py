@@ -74,8 +74,19 @@ def keep_staffed_open(df):
     return df[is_staffed & is_open].reset_index(drop=True)
 
 
+def _match_key(s):
+    """Key used to decide whether two spellings are the same place.
+
+    Ignores case, accents, hyphens, apostrophes and extra spaces.
+    """
+    s = s.str.normalize("NFKD").str.replace(r"[\u0300-\u036f]", "", regex=True)
+    s = s.str.replace(r"[-'’`]", " ", regex=True)
+    return s.str.replace(r"\s+", " ", regex=True).str.strip().str.lower()
+
+
 def normalize_text(df):
-    """Strip whitespace and unify case variants, avoiding all-caps or all-lowercase."""
+    """Strip whitespace and unify case, accent and punctuation variants of the same place."""
+    df = df.copy()
     cols = ["region_geo", "municipality_geo", "massif_geo", "locality_geo"]
 
     def pick_best(group):
@@ -85,13 +96,17 @@ def normalize_text(df):
         counts = valid.value_counts()
         best = sorted(
             counts.index,
-            key=lambda x: (x.isupper() or x.islower(), -counts[x]),
+            key=lambda x: (
+                x.isupper() or x.islower(),          # avoid all-caps or all-lowercase
+                -counts[x],                          # then the most frequent spelling
+                -sum(not c.isascii() for c in x),    # then the one with accents
+            ),
         )
-        return best [0]
+        return best[0]
 
     for col in cols:
         if col in df.columns:
             s = df[col].str.strip()
-            df[col] = s.groupby(s.str.lower(), dropna=False).transform(pick_best)
+            df[col] = s.groupby(_match_key(s), dropna=False).transform(pick_best)
             df[col] = df[col].str[0].str.upper() + df[col].str[1:]
     return df
