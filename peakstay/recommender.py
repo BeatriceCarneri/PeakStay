@@ -36,7 +36,7 @@ def altitude_score(df, target_altitude_min=None, target_altitude_max=None):
 
 
 def recommend(df, region, municipality=None, target_altitude_min=None, target_altitude_max=None,
-              seasons=None, w_geo=0.2, w_alt=0.3, top_n=70):
+              seasons=None, w_geo=0.4, w_alt=0.6, top_n=70):
     """Return the top_n recommended shelters in the selected region."""
     # Only shelters in the selected region are taken into consideration
     sub = df[df["region_geo"] == region].copy()
