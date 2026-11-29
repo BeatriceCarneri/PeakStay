@@ -4,3 +4,4 @@ numpy>=2.5
 matplotlib>=3.11
 scipy>=1.18
 requests>=2.34
+ipykernel
