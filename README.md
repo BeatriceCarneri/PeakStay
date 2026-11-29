@@ -39,10 +39,30 @@ Cards with 3 huts each, showing locality, municipality, province, altitude and o
 
 Statistics and charts on CAI bivouacs, for the whole of Italy or for a single region:
 
-- key indicators (count, mean, median, maximum, standard deviation and interquartile range of altitude);
+- key indicators (count, mean, median, maximum and standard deviation of altitude);
 - altitude histogram, number of beds vs altitude (with a linear fit and Spearman's correlation, computed with `scipy`) and cumulative number of bivouacs by construction year;
-- comparison of altitudes between regions (boxplot);
 - a clickable list of bivouacs with their details.
+
+## How the recommender works
+
+The recommender (`peakstay/recommender.py`) works in two steps.
+
+**1. Filters.** A shelter that does not match is discarded.
+
+- Region: only shelters of the selected region are considered.
+- Altitude range (optional): only shelters within the selected minimum and maximum altitude.
+- Opening season (optional): only shelters open in at least one of the selected seasons. Year-round shelters always pass, since they are open in every season.
+
+**2. Scoring.** The remaining shelters are ranked with a weighted average of the active criteria.
+
+| Criterion | Active when | Weight |
+|-----------|-------------|--------|
+| Municipality (`geo_score`) | a municipality is selected | 0.4 |
+| Altitude (`altitude_score`) | an altitude range is selected | 0.6 |
+
+Only the active criteria count: the final score is the sum of the weighted scores divided by the sum of the active weights. With both criteria active, altitude counts for 60% and municipality for 40%.
+
+Shelters are sorted by score and, in case of ties, by altitude (highest first). The function returns at most 70 shelters and the app shows them 3 at a time. If no optional criterion is selected, all shelters have the same score and the list is ordered by altitude.
 
 ## Project structure
 
@@ -52,7 +72,7 @@ PeakStay/
 │   ├── api.py         # download of the shelters from the CAI API
 │   ├── cleaning.py    # data cleaning
 │   ├── data.py        # loading of the dataset (local file or API)
-│   └── recommender.py # scoring and recommendations
+│   └── recommender.py # filters, scoring and recommendations
 ├── pages/             # Streamlit pages (recommender and insights)
 ├── notebooks/         # data exploration
 ├── data/              # downloaded dataset (not tracked by Git)
