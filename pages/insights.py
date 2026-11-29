@@ -78,9 +78,7 @@ def compute_bivouacs_stats(df: pd.DataFrame) -> dict:
         "mean": float(np.mean(altitudes)),
         "median": float(np.median(altitudes)),
         "max": float(np.max(altitudes)),
-        "std": float(np.std(altitudes, ddof=1)) if altitudes.size > 1 else 0.0,
-        "q1": float(np.percentile(altitudes, 25)),
-        "q3": float(np.percentile(altitudes, 75)),
+        "std": float(np.std(altitudes, ddof=1)) if altitudes.size > 1 else 0.0
     }
 
 
@@ -190,9 +188,9 @@ def plot_cumulative_by_year(df: pd.DataFrame, scope: str) -> Figure:
     cumulative = years.value_counts().sort_index().cumsum()
 
     fig, ax = plt.subplots(figsize=(8, 3.8))
-    ax.plot(cumulative.index, cumulative.values, color="#2E7D32",
+    ax.plot(cumulative.index, cumulative.values, color="#CE30AE",
             linewidth=2.5, marker="o", markersize=5)
-    ax.fill_between(cumulative.index, cumulative.values, color="#2E7D32", alpha=0.15)
+    ax.fill_between(cumulative.index, cumulative.values, color="#CE30AE", alpha=0.15)
 
     ax.set_title(f"Cumulative number of bivouacs by year ({scope})")
     ax.set_xlabel("Year")
@@ -260,7 +258,6 @@ if stats:
     c3.metric("Median Altitude", f"{stats['median']:.0f} m")
     c4.metric("Maximum Altitude", f"{stats['max']:.0f} m")
     c5.metric("Std. deviation", f"{stats['std']:.0f} m")
-    st.caption(f"Interquartile range: {stats['q1']:.0f} – {stats['q3']:.0f} m")
 
 st.divider()
 
@@ -273,11 +270,19 @@ with col_right:
     show_figure(plot_beds_vs_altitude(df_scope, scope))
     corr = compute_beds_correlation(df_scope)
     if corr:
-        st.caption(
+        st.markdown(
+            f"<p style='text-align: center; color: gray; font-size: 0.875rem;'>"
             f"Spearman ρ = {corr['rho']:.2f} (p = {corr['p_value']:.3f}, n = {corr['n']})"
+            f"</p>",
+            unsafe_allow_html=True
         )
     else:
-        st.caption("Not enough data to compute the correlation.")
+        st.markdown(
+            "<p style='text-align: center; color: gray; font-size: 0.875rem;'>"
+            "Not enough data to compute the correlation."
+            "</p>",
+            unsafe_allow_html=True
+        )
 
 st.divider()
 show_figure(plot_cumulative_by_year(df_scope, scope))
