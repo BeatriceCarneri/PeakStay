@@ -121,6 +121,32 @@ def clean_altitude(df):
     return df
 
 
+def clean_construction_year(df, col="buildYear_certification"):
+    """
+    Convert the construction year column to nullable integers and discard invalid years.
+
+    Values outside the plausible range ``[1800, 2030]`` (such as negative years)
+    are replaced with ``pd.NA``.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Shelters table containing the construction year column.
+    col : str, optional
+        Name of the construction year column. Default is
+        ``"constructionYear_general"``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The input DataFrame with cleaned ``Int64`` construction years.
+    """
+    if col in df.columns:
+        years = pd.to_numeric(df[col], errors="coerce")
+        df[col] = years.where((years >= 1800) & (years <= 2030)).astype("Int64")
+    return df
+
+
 def keep_staffed_open(df):
     """
     Keep only staffed shelters that are currently operative.
