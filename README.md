@@ -1,6 +1,6 @@
 # PeakStay
 
-PeakStay is a mountain hut recommender built for a Python course. The user says **where** they want to go (region and municipality) and PeakStay suggests the staffed, active huts that best match their preferences. A second page offers data insights on CAI bivouacs.
+PeakStay is a mountain hut recommender built for a Python course. The user says **where** they want to go (region and municipality) and PeakStay suggests the staffed, active huts in Italy that best match their preferences. A second page offers data insights on Italian CAI bivouacs.
 
 ## Data
 
@@ -33,13 +33,13 @@ The web interface is built with Streamlit and has two pages.
 
 **Output**
 
-Cards with 3 huts each, showing locality, municipality, province, altitude and opening season, plus a "More info" section (official name, category, website, massif) and a button to replace a suggested hut with the next one. Coordinates are not used by the recommender.
+Cards with 3 huts each, showing locality, municipality, province, altitude and opening season, plus a "More info" section (official name, category, website, massif) and a button to replace a suggested hut with the next one. 
 
 ### Bivouacs Insights
 
-Statistics and charts on CAI bivouacs, for the whole of Italy or for a single region:
+Statistics and charts on CAI bivouacs, for Italy or for a single region:
 
-- key indicators (count, mean, median, maximum and standard deviation of altitude);
+- key indicators (count total and mean, median, maximum and standard deviation of altitude);
 - altitude histogram, number of beds vs altitude (with a linear fit and Spearman's correlation, computed with `scipy`) and cumulative number of bivouacs by construction year;
 - a clickable list of bivouacs with their details.
 
@@ -62,7 +62,15 @@ The recommender (`peakstay/recommender.py`) works in two steps.
 
 Only the active criteria count: the final score is the sum of the weighted scores divided by the sum of the active weights. With both criteria active, altitude counts for 60% and municipality for 40%.
 
-Shelters are sorted by score and, in case of ties, by altitude (highest first). The function returns at most 70 shelters and the app shows them 3 at a time. If no optional criterion is selected, all shelters have the same score and the list is ordered by altitude.
+Shelters are sorted by score and, in case of ties, by altitude (highest first). The function returns all matching shelters and the app shows them 3 at a time. If no optional criterion is selected, all shelters have the same score and the list is ordered by altitude.
+
+## How the insights page works
+
+The insights page (`pages/insights.py`) filters and analyses the cleaned dataset in three steps:
+
+1. **Scope filtering:** Only shelters of type `"Bivacco"` with status `"in attività"` located in Italy are included (foreign regions such as `"Savoia Francia"` and `"Svizzera"` are excluded).
+2. **Statistical computation:** Descriptive metrics are computed with `numpy` on non-missing altitudes. Spearman's rank correlation between altitude and bed capacity (`posti_totali_service`) is computed with `scipy.stats.spearmanr` whenever at least 3 valid observations with non-constant values are present.
+3. **Visualisation:** Charts are rendered with `matplotlib` and automatically adapt to regional sample sizes (hiding regression lines or displaying fallback messages when data is insufficient).
 
 ## Project structure
 
