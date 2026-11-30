@@ -1,3 +1,5 @@
+"""Data cleaning and normalization helpers for CAI shelter records."""
+
 import json
 
 import pandas as pd
