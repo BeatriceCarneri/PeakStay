@@ -76,18 +76,23 @@ The insights page (`pages/insights.py`) filters and analyses the cleaned dataset
 
 ```
 PeakStay/
-├── peakstay/          # Python package
-│   ├── api.py         # download of the shelters from the CAI API
-│   ├── cleaning.py    # data cleaning
-│   ├── data.py        # loading of the dataset (local file or API)
-│   └── recommender.py # filters, scoring and recommendations
-├── pages/             # Streamlit pages (recommender and insights)
-├── notebooks/         # data exploration
-├── data/              # downloaded dataset (not tracked by Git)
-├── tests/             # tests
-├── app.py             # Streamlit entry point
-├── requirements.txt   # dependencies
-└── pyproject.toml     # package configuration
+├── app.py                          # Streamlit entry point
+├── peakstay/                       # Python package
+│   ├── __init__.py
+│   ├── api.py                      # download of the shelters from the CAI API
+│   ├── cleaning.py                 # data cleaning
+│   ├── data.py                     # loading of the dataset (local file or API)
+│   └── recommender.py              # filters, scoring and recommendations
+├── pages/                          # Streamlit pages (recommender and insights)
+│   ├── shelters.py                 # Shelters recommender
+│   └── insights.py                 # Bivouacs Insights
+├── notebooks/         
+│   └── peakstay_walkthrough.ipynb  # data exploration
+├── data/                           # downloaded dataset (not tracked by Git)
+├── pyproject.toml                  # package configuration
+├── .gitignore
+├── requirements.txt
+└── README.md
 ```
 
 ## Getting started
