@@ -40,7 +40,7 @@ DETAIL_FIELDS = {
     "emailAddress": "Email address",
     "webAddress_contact": "Website"
 }
-LIST_COLS = ["alias", "altitude_geo", "region_geo", "province_geo", "municipality_geo"]
+LIST_COLS = ["alias", "altitude_geo", "region_geo", "province_geo", "municipality_geo", "buildYear_certification"]
 
 
 # --- DATA ---------------------------------------------------------------------
@@ -208,69 +208,106 @@ def plot_altitude_histogram(df, scope):
 
 def plot_beds_vs_altitude(df, scope):
     """
-    Plot the number of beds against the altitude, with a linear fit.
+    Plot the number of beds against altitude, including a linear fit.
 
-    The fit (``scipy.stats.linregress``) is drawn when there are at least 3
-    bivouacs with different altitudes. For a single region with few bivouacs,
-    the points are labelled with their names.
+    The fit is displayed when at least 3 bivouacs have different altitudes.
+    For individual regions, bivouac names are labelled when there are few points.
 
     Parameters
     ----------
     df : pandas.DataFrame
-        Bivouacs already filtered by scope, with ``altitude_geo`` and
-        ``posti_totali_service`` columns.
+        Bivouacs filtered by scope, containing 'altitude_geo' and BEDS_COL.
     scope : str
-        Name of the selected region, or "Italy". Used in the title and to choose
-        the size of the points.
+        Selected region name or ITALY. Determines the title and marker size.
 
     Returns
     -------
     matplotlib.figure.Figure
-        The scatter plot. Empty if no bivouac has both values.
+        Scatter plot, empty if no valid observations are available.
     """
     valid = df.dropna(subset=["altitude_geo", BEDS_COL])
-    altitudes = valid["altitude_geo"].astype(float)
-    beds = valid[BEDS_COL].astype(float)
+    x, y = valid["altitude_geo"].astype(float), valid[BEDS_COL].astype(float)
 
     fig, ax = plt.subplots(figsize=(6, 4))
+    fit = None
 
     if not valid.empty:
-        ax.scatter(
-            altitudes,
-            beds,
-            color="#4B749F",
-            s=35 if scope == ITALY else 80,
-            alpha=0.85,
-            edgecolors="black",
-            zorder=3,
-        )
+        ax.scatter(x, y, color="#4B749F", s=35 if scope == ITALY else 80,
+                   alpha=0.85, edgecolors="black", zorder=3)
 
-        if len(valid) >= 3 and altitudes.nunique() > 1:
-            fit = sps.linregress(altitudes, beds)
-            x_line = np.linspace(altitudes.min(), altitudes.max(), 100)
-            ax.plot(x_line, fit.intercept + fit.slope * x_line,
-                    color="#D9534F", linestyle="--", linewidth=1.8,
+        if len(valid) >= 3 and x.nunique() > 1:
+            fit = sps.linregress(x, y)
+            xx = np.linspace(x.min(), x.max(), 100)
+            ax.plot(xx, fit.intercept + fit.slope * xx, "--",
+                    color="#D9534F", linewidth=1.8, zorder=2,
                     label=f"Linear fit (slope: {fit.slope * 100:.2f} beds / 100 m)")
             ax.legend()
 
-        if scope != ITALY and "alias" in valid.columns and len(valid) <= MAX_LABELLED_POINTS:
-            for name, x, y in zip(valid["alias"], altitudes, beds):
-                ax.annotate(
-                    str(name),
-                    (x, y),
-                    textcoords="offset points",
-                    xytext=(0, 7),
-                    ha="center",
-                    fontsize=8,
-                    color="#1f2937",
-                )
-
-    ax.set_title(f"Number of beds vs Altitude ({scope})")
-    ax.set_xlabel("Altitude (masl)")
-    ax.set_ylabel("Number of beds")
+    ax.margins(0.18)
+    ax.set(title=f"Number of beds vs Altitude ({scope})",
+           xlabel="Altitude (masl)", ylabel="Number of beds")
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
     ax.grid(True, linestyle="--", alpha=0.4, zorder=0)
     fig.tight_layout()
+
+    if scope != ITALY and "alias" in valid.columns and len(valid) <= MAX_LABELLED_POINTS:
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        axes_box = ax.get_window_extent(renderer)
+        placed = []
+
+        if ax.get_legend():
+            placed.append(ax.get_legend().get_window_extent(renderer).padded(4))
+
+        line = None
+        if fit is not None:
+            xx = np.linspace(x.min(), x.max(), 120)
+            line = ax.transData.transform(
+                np.column_stack((xx, fit.intercept + fit.slope * xx)))
+
+        def overlaps(box):
+            if line is None:
+                return False
+            box = box.padded(3)
+            return bool(np.any(
+                (line[:, 0] >= box.x0) & (line[:, 0] <= box.x1) &
+                (line[:, 1] >= box.y0) & (line[:, 1] <= box.y1)))
+
+        positions = [
+            (0, 10, "center", "bottom"), (0, -12, "center", "top"),
+            (10, 6, "left", "bottom"), (-10, 6, "right", "bottom"),
+            (10, -8, "left", "top"), (-10, -8, "right", "top"),
+            (0, 20, "center", "bottom"), (0, -22, "center", "top")]
+
+        for name, px, py in zip(valid["alias"], x, y):
+            ann = None
+            for dx, dy, ha, va in positions:
+                candidate = ax.annotate(
+                    str(name), (px, py), textcoords="offset points",
+                    xytext=(dx, dy), ha=ha, va=va, fontsize=7.5,
+                    color="#1f2937", zorder=4,
+                    arrowprops=dict(arrowstyle="-", color="#6b7280",
+                                    lw=0.8, shrinkA=1, shrinkB=5))
+                box = candidate.get_window_extent(renderer).padded(2)
+
+                if (axes_box.contains(box.x0, box.y0)
+                        and axes_box.contains(box.x1, box.y1)
+                        and not overlaps(box)
+                        and not any(box.overlaps(b) for b in placed)):
+                    ann = candidate
+                    placed.append(box)
+                    break
+                candidate.remove()
+
+            if ann is None:
+                ann = ax.annotate(
+                    str(name), (px, py), textcoords="offset points",
+                    xytext=(0, 10), ha="center", va="bottom",
+                    fontsize=7.5, color="#1f2937", zorder=4,
+                    arrowprops=dict(arrowstyle="-", color="#6b7280",
+                                    lw=0.8, shrinkA=1, shrinkB=5))
+                placed.append(ann.get_window_extent(renderer).padded(2))
+
     return fig
 
 
@@ -429,13 +466,21 @@ event = st.dataframe(
     hide_index=True,
     on_select="rerun",
     selection_mode="single-row",
+    column_order=[
+        "alias",
+        "altitude_geo",
+        "region_geo",
+        "province_geo",
+        "municipality_geo",
+    ],
     column_config={
         "alias": "Name",
         "altitude_geo": "Altitude (m)",
         "region_geo": "Region",
         "province_geo": "Province",
         "municipality_geo": "Municipality",
-    }
+        "buildYear_certification": "Built in",
+    },
 )
 
 if event.selection.rows:
