@@ -17,7 +17,23 @@ IGNORED_SEASONS = {"aperto tutti i festivi escluso natale e pasqua"}
 
 
 def parse_seasons(blocks):
-    """Return the set of normalised opening seasons from the openingTime_contact blocks."""
+    """
+    Extract and normalize opening seasons from ``openingTime_contact`` blocks.
+
+    Italian labels are mapped through ``SEASON_ALIASES`` and entries listed in
+    ``IGNORED_SEASONS`` are discarded.
+
+    Parameters
+    ----------
+    blocks : list of dict or None
+        Structured items from the ``data`` list of the ``openingTime_contact``
+        field.
+
+    Returns
+    -------
+    set of str
+        Normalized English season names (e.g. ``"summer"``, ``"year-round"``).
+    """
     seasons = set()
     for block in blocks or []:
         raw_type = (block.get("attributes") or {}).get("type")
@@ -34,7 +50,21 @@ def parse_seasons(blocks):
 
 
 def flatten(shelter):
-    """Turn one shelter into a flat dict: id_cai, title, seasons and one key per field."""
+    """
+    Flatten one raw shelter dictionary into a single-level record.
+
+    Parameters
+    ----------
+    shelter : dict
+        Raw shelter payload returned by the CAI API, containing ``id_cai``,
+        ``title``, ``media`` and ``fields``.
+
+    Returns
+    -------
+    dict
+        Flat dictionary with ``id_cai``, ``title``, ``image_url``, ``seasons``
+        and one key per field name.
+    """
     media_list = shelter.get("media") or []
     image_url = media_list[0].get("original_url") if media_list else None
 
@@ -56,18 +86,57 @@ def flatten(shelter):
 
 
 def build_dataframe(shelters):
-    """Turn the raw shelters list into a DataFrame, one row per shelter."""
+    """
+    Convert the raw shelters list into a tabular DataFrame.
+
+    Parameters
+    ----------
+    shelters : list of dict
+        Raw shelter payloads as returned by ``fetch_all_shelters`` or
+        ``load_raw``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per shelter, built by applying ``flatten`` to each record.
+    """
     return pd.DataFrame([flatten(s) for s in shelters])
 
 
 def clean_altitude(df):
-    """Convert altitude_geo to numbers; invalid values become NaN."""
+    """
+    Convert ``altitude_geo`` to numeric values, coercing invalid entries to NaN.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Shelters table containing an ``altitude_geo`` column.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The input DataFrame with ``altitude_geo`` cast to numeric dtype.
+    """
     df["altitude_geo"] = pd.to_numeric(df["altitude_geo"], errors="coerce")
     return df
 
 
 def keep_staffed_open(df):
-    """Keep only staffed shelters that are currently operative."""
+    """
+    Keep only staffed shelters that are currently operative.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Shelters table containing ``type`` and ``status`` columns.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Filtered copy containing only rows where ``type`` is
+        ``"Rifugio custodito"`` and ``status`` is ``"In attività"``, with a
+        reset index.
+    """
     df = df.copy()
     is_staffed = df["type"].str.strip() == "Rifugio custodito" 
     is_open = df["status"].str.strip() == "In attività"    
@@ -75,9 +144,20 @@ def keep_staffed_open(df):
 
 
 def _match_key(s):
-    """Key used to decide whether two spellings are the same place.
+    """
+    Build a normalized comparison key to group spelling variants of the same place.
 
-    Ignores case, accents, hyphens, apostrophes and extra spaces.
+    Ignores case, accents, hyphens, apostrophes and extra whitespace.
+
+    Parameters
+    ----------
+    s : pandas.Series
+        String series of geographical names.
+
+    Returns
+    -------
+    pandas.Series
+        Lowercase ASCII keys with punctuation and repeated spaces collapsed.
     """
     s = s.str.normalize("NFKD").str.replace(r"[\u0300-\u036f]", "", regex=True)
     s = s.str.replace(r"[-'’`]", " ", regex=True)
@@ -85,7 +165,22 @@ def _match_key(s):
 
 
 def normalize_text(df):
-    """Strip whitespace and unify case, accent and punctuation variants of the same place."""
+    """
+    Strip whitespace and unify case, accent and punctuation variants of place names.
+
+    Applies canonical spelling selection across ``region_geo``,
+    ``municipality_geo``, ``massif_geo`` and ``locality_geo``.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Shelters table containing geographical text columns.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Copy of ``df`` with standardized place names and capitalized initials.
+    """
     df = df.copy()
     cols = ["region_geo", "municipality_geo", "massif_geo", "locality_geo"]
 

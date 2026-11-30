@@ -5,7 +5,22 @@ import pandas as pd
 
 
 def geo_score(df, municipality):
-    """Score from 0 to 1 for how close each shelter is to the search area."""
+    """
+    Compute a binary proximity score for each shelter based on municipality.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Shelters table containing a ``municipality_geo`` column.
+    municipality : str
+        Target municipality name.
+
+    Returns
+    -------
+    pandas.Series
+        Series indexed like ``df`` with ``1.0`` where ``municipality_geo``
+        matches ``municipality`` and ``0.0`` elsewhere.
+    """
     # start from 0 for every shelter
     score = pd.Series(0.0, index=df.index)
     score[df["municipality_geo"] == municipality] = 1.0
@@ -13,7 +28,29 @@ def geo_score(df, municipality):
 
 
 def altitude_score(df, target_altitude_min=None, target_altitude_max=None):
-    """Score from 0 to 1 for how close each altitude is to the target."""
+    """
+    Compute a normalized score between 0 and 1 for shelter altitude.
+
+    Within ``[target_altitude_min, target_altitude_max]``, higher altitudes
+    receive scores closer to ``1.0``. Missing values and altitudes outside the
+    target range receive ``0.0``.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Shelters table containing an ``altitude_geo`` column.
+    target_altitude_min : float, optional
+        Minimum preferred altitude in meters. Defaults to the minimum altitude
+        in ``df``.
+    target_altitude_max : float, optional
+        Maximum preferred altitude in meters. Defaults to the maximum altitude
+        in ``df``.
+
+    Returns
+    -------
+    pandas.Series
+        Series indexed like ``df`` with altitude scores in ``[0.0, 1.0]``.
+    """
     alt = df["altitude_geo"].to_numpy(dtype=float)
 
     if target_altitude_min is None:
@@ -36,8 +73,44 @@ def altitude_score(df, target_altitude_min=None, target_altitude_max=None):
 
 
 def recommend(df, region, municipality=None, target_altitude_min=None, target_altitude_max=None,
-              seasons=None, w_geo=0.4, w_alt=0.6, top_n=70):
-    """Return the top_n recommended shelters in the selected region."""
+              seasons=None, w_geo=0.4, w_alt=0.6):
+    """
+    Filter and rank shelters in a region according to user preferences.
+
+    Shelters are filtered by region, optional altitude bounds and opening
+    seasons (always including ``"year-round"`` shelters when a season filter is
+    set), then scored using a weighted combination of geographical and altitude
+    scores.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Staffed shelters table with ``region_geo``, ``municipality_geo``,
+        ``altitude_geo`` and ``seasons`` columns.
+    region : str
+        Selected Italian region.
+    municipality : str, optional
+        Preferred municipality within ``region``.
+    target_altitude_min : float, optional
+        Minimum altitude in meters.
+    target_altitude_max : float, optional
+        Maximum altitude in meters.
+    seasons : iterable of str, optional
+        Preferred opening seasons. Shelters open ``"year-round"`` are always
+        matched alongside the requested seasons.
+    w_geo : float, optional
+        Weight assigned to ``geo_score`` when ``municipality`` is provided.
+        Default is 0.4.
+    w_alt : float, optional
+        Weight assigned to ``altitude_score`` when altitude bounds are
+        provided. Default is 0.6.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Filtered shelters sorted by descending ``score`` and ``altitude_geo``.
+        Empty if no shelter matches the filters.
+    """
     # Only shelters in the selected region are taken into consideration
     sub = df[df["region_geo"] == region].copy()
 
@@ -74,4 +147,4 @@ def recommend(df, region, municipality=None, target_altitude_min=None, target_al
     else:
         sub["score"] = 0.0
 
-    return sub.sort_values(by=["score", "altitude_geo"], ascending=[False, False]).head(top_n)
+    return sub.sort_values(by=["score", "altitude_geo"], ascending=[False, False])

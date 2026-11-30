@@ -40,27 +40,71 @@ PAGE_CSS = """
 
 
 @st.cache_data
-def load_staffed_shelters() -> pd.DataFrame:
-    """Load all shelters and keep only the staffed ones that are open."""
+def load_staffed_shelters():
+    """
+    Load all shelters and keep only the staffed ones that are currently open.
+
+    The shelters come from ``peakstay.data.load_all_shelters`` and are filtered
+    with ``peakstay.cleaning.keep_staffed_open``; the result is cached by
+    Streamlit.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per shelter with type ``"Rifugio custodito"`` and status
+        ``"In attività"``. The index is reset.
+    """
     return keep_staffed_open(load_all_shelters())
 
 
-def has_value(value) -> bool:
-    """Return True if `value` is neither missing nor an empty string/collection."""
+def has_value(value):
+    """
+    Return True if ``value`` is neither missing nor an empty string or collection.
+
+    Parameters
+    ----------
+    value : object
+        Value to check.
+
+    Returns
+    -------
+    bool
+        True if ``value`` is non-empty and not NaN, False otherwise.
+    """
     if isinstance(value, (set, list, tuple)):
         return len(value) > 0
     return pd.notna(value) and str(value).strip() != ""
 
 
-def format_value(value) -> str:
-    """Format collections as clean comma-separated strings."""
+def format_value(value):
+    """
+    Format collections as clean comma-separated strings.
+
+    Parameters
+    ----------
+    value : object
+        Scalar value or collection (``set``, ``list``, ``tuple``) to format.
+
+    Returns
+    -------
+    str
+        Sorted, capitalized items joined by ``", "`` for collections, or
+        ``str(value)`` otherwise.
+    """
     if isinstance(value, (set, list, tuple)):
         return ", ".join(str(v).capitalize() for v in sorted(value) if v)
     return str(value)
 
 
-def write_fields(fields: dict) -> None:
-    """Write 'label: value' lines, skipping missing values."""
+def write_fields(fields):
+    """
+    Write ``label: value`` lines in Markdown, skipping missing values.
+
+    Parameters
+    ----------
+    fields : dict
+        Mapping of display labels to field values.
+    """
     lines = [
         f"**{label}:** {format_value(value)}"
         for label, value in fields.items()
@@ -69,12 +113,12 @@ def write_fields(fields: dict) -> None:
     st.markdown("  \n".join(lines))
 
 
-def reset_discarded() -> None:
-    """Clear discarded shelters when any filter changes."""
+def reset_discarded():
+    """Clear discarded shelters in session state when any filter changes."""
     st.session_state["discarded_indices"] = []
 
 
-def reset_filters() -> None:
+def reset_filters():
     """Reset optional filters and discarded shelters when changing region."""
     st.session_state["selected_municipality"] = None
     st.session_state["use_altitude"] = False
@@ -84,8 +128,21 @@ def reset_filters() -> None:
     reset_discarded()
 
 
-def render_filters(df: pd.DataFrame):
-    """Render the selection criteria and return the chosen values."""
+def render_filters(df):
+    """
+    Render the selection criteria widgets and return the chosen filter values.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Staffed shelters table with ``region_geo``, ``municipality_geo``,
+        ``altitude_geo`` and ``seasons`` columns.
+
+    Returns
+    -------
+    tuple
+        Five-element tuple ``(region, municipality, altitude_min, altitude_max, seasons)``.
+    """
     st.subheader("Selection Criteria")
 
     # 1) Region: resets all other filters when changed
@@ -154,8 +211,19 @@ def render_filters(df: pd.DataFrame):
 
 
 
-def render_shelter_card(idx, row: pd.Series, has_more: bool) -> None:
-    """Render one shelter: photo, main details, replace button and extra info."""
+def render_shelter_card(idx, row, has_more):
+    """
+    Render one shelter card with photo, main details, replace button and extra info.
+
+    Parameters
+    ----------
+    idx : int
+        Index of the shelter row in the recommendations table.
+    row : pandas.Series
+        One row of the shelters table.
+    has_more : bool
+        Whether additional shelters are available to replace the current one.
+    """
     with st.container(border=True):
         col_img, col_info, col_action = st.columns([1.2, 2.5, 1], vertical_alignment="center")
 

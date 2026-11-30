@@ -4,7 +4,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
-from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 from scipy import stats as sps
 
@@ -40,7 +39,6 @@ DETAIL_FIELDS = {
     "authority_jurisdiction_geo": "Jurisdiction of",
     "emailAddress": "Email address",
     "webAddress_contact": "Website"
-
 }
 LIST_COLS = ["alias", "altitude_geo", "region_geo", "province_geo", "municipality_geo"]
 
@@ -49,8 +47,19 @@ LIST_COLS = ["alias", "altitude_geo", "region_geo", "province_geo", "municipalit
 
 
 @st.cache_data
-def load_bivouacs() -> pd.DataFrame:
-    """Return the active bivouacs located in Italy."""
+def load_bivouacs():
+    """
+    Load the active bivouacs located in Italy.
+
+    The bivouacs come from ``peakstay.data.load_all_shelters``; the result is
+    cached by Streamlit.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per bivouac with status "in attività", excluding the regions in
+        ``FOREIGN_REGIONS``. The index is reset.
+    """
     df = load_all_shelters()
     df = df[df["type"].str.strip() == "Bivacco"]
 
@@ -62,13 +71,39 @@ def load_bivouacs() -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
-def get_altitudes(df: pd.DataFrame) -> np.ndarray:
-    """Return the non-missing altitudes of `df` as a float array."""
+def get_altitudes(df):
+    """
+    Extract the altitudes of the given shelters.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Shelters, with an ``altitude_geo`` column.
+
+    Returns
+    -------
+    numpy.ndarray
+        The non-missing altitudes, as floats.
+    """
     return df["altitude_geo"].dropna().to_numpy(dtype=float)
 
 
-def compute_bivouacs_stats(df: pd.DataFrame) -> dict:
-    """Compute altitude statistics for the given bivouacs (empty dict if no data)."""
+def compute_bivouacs_stats(df):
+    """
+    Compute descriptive statistics of the altitude of the given bivouacs.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Bivouacs, with an ``altitude_geo`` column.
+
+    Returns
+    -------
+    dict
+        Empty if no altitude is available. Otherwise the keys are ``count``,
+        ``mean``, ``median``, ``max`` and ``std`` (sample standard deviation,
+        0.0 if there is a single value).
+    """
     altitudes = get_altitudes(df)
     if altitudes.size == 0:
         return {}
@@ -78,33 +113,76 @@ def compute_bivouacs_stats(df: pd.DataFrame) -> dict:
         "mean": float(np.mean(altitudes)),
         "median": float(np.median(altitudes)),
         "max": float(np.max(altitudes)),
-        "std": float(np.std(altitudes, ddof=1)) if altitudes.size > 1 else 0.0
+        "std": float(np.std(altitudes, ddof=1)) if altitudes.size > 1 else 0.0,
     }
 
 
-def compute_beds_correlation(df: pd.DataFrame) -> dict:
-    """Spearman correlation between altitude and beds (empty dict if not computable)."""
+def compute_beds_correlation(df):
+    """
+    Compute the Spearman correlation between altitude and number of beds.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Bivouacs, with ``altitude_geo`` and ``posti_totali_service`` columns.
+
+    Returns
+    -------
+    dict
+        Empty if there are fewer than 3 bivouacs with both values, or if one of
+        the two variables is constant. Otherwise the keys are ``rho``
+        (correlation), ``p_value`` and ``n`` (number of bivouacs used).
+    """
     valid = df[["altitude_geo", BEDS_COL]].apply(pd.to_numeric, errors="coerce").dropna()
     if len(valid) < 3 or valid["altitude_geo"].nunique() < 2 or valid[BEDS_COL].nunique() < 2:
         return {}
     rho, p_value = sps.spearmanr(valid["altitude_geo"], valid[BEDS_COL])
     return {"rho": float(rho), "p_value": float(p_value), "n": len(valid)}
 
+
 # --- PLOTS --------------------------------------------------------------------
 # All plot functions receive the bivouacs already filtered by scope;
 # `scope` is only used for titles and styling.
 
 
-def empty_figure(message: str, figsize: tuple = (8, 3.8)) -> Figure:
-    """Return a figure containing only a centred message."""
+def empty_figure(message, figsize=(8, 3.8)):
+    """
+    Create a figure that contains only a centred message.
+
+    Parameters
+    ----------
+    message : str
+        Text shown in the middle of the figure.
+    figsize : tuple of float, optional
+        Width and height of the figure, in inches.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure, without axes.
+    """
     fig, ax = plt.subplots(figsize=figsize)
     ax.text(0.5, 0.5, message, ha="center", va="center")
     ax.axis("off")
     return fig
 
 
-def plot_altitude_histogram(df: pd.DataFrame, scope: str) -> Figure:
-    """Plot the altitude histogram with mean and median lines."""
+def plot_altitude_histogram(df, scope):
+    """
+    Plot the histogram of the altitudes, with the mean and the median.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Bivouacs already filtered by scope, with an ``altitude_geo`` column.
+    scope : str
+        Name of the selected region, or "Italy". Used in the title.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The histogram. Without lines if there is no altitude.
+    """
     altitudes = get_altitudes(df)
 
     fig, ax = plt.subplots(figsize=(6, 4))
@@ -128,8 +206,28 @@ def plot_altitude_histogram(df: pd.DataFrame, scope: str) -> Figure:
     return fig
 
 
-def plot_beds_vs_altitude(df: pd.DataFrame, scope: str) -> Figure:
-    """Plot capacity (number of beds) against altitude."""
+def plot_beds_vs_altitude(df, scope):
+    """
+    Plot the number of beds against the altitude, with a linear fit.
+
+    The fit (``scipy.stats.linregress``) is drawn when there are at least 3
+    bivouacs with different altitudes. For a single region with few bivouacs,
+    the points are labelled with their names.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Bivouacs already filtered by scope, with ``altitude_geo`` and
+        ``posti_totali_service`` columns.
+    scope : str
+        Name of the selected region, or "Italy". Used in the title and to choose
+        the size of the points.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The scatter plot. Empty if no bivouac has both values.
+    """
     valid = df.dropna(subset=["altitude_geo", BEDS_COL])
     altitudes = valid["altitude_geo"].astype(float)
     beds = valid[BEDS_COL].astype(float)
@@ -176,8 +274,23 @@ def plot_beds_vs_altitude(df: pd.DataFrame, scope: str) -> Figure:
     return fig
 
 
-def plot_cumulative_by_year(df: pd.DataFrame, scope: str) -> Figure:
-    """Plot the cumulative number of bivouacs by construction year."""
+def plot_cumulative_by_year(df, scope):
+    """
+    Plot the cumulative number of bivouacs by construction year.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Bivouacs already filtered by scope, with a ``buildYear_certification``
+        column. The year is read as the first 4 digits of the value.
+    scope : str
+        Name of the selected region, or "Italy". Used in the title.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The cumulative line, or a figure with a message if no year is available.
+    """
     if YEAR_COL not in df.columns:
         return empty_figure("Construction year not available")
 
@@ -205,14 +318,31 @@ def plot_cumulative_by_year(df: pd.DataFrame, scope: str) -> Figure:
 # --- UI HELPERS ---------------------------------------------------------------
 
 
-def show_figure(fig: Figure) -> None:
-    """Render a matplotlib figure in Streamlit and release its memory."""
+def show_figure(fig):
+    """
+    Show a matplotlib figure in Streamlit and release its memory.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+        The figure to show. It is closed after being rendered.
+    """
     st.pyplot(fig)
     plt.close(fig)
 
 
-def show_bivouac_details(bivouac: pd.Series) -> None:
-    """Show a short, curated summary of the selected bivouac."""
+def show_bivouac_details(bivouac):
+    """
+    Show the details of the selected bivouac in a bordered box.
+
+    The fields shown are the ones in ``DETAIL_FIELDS``; missing or empty values
+    are skipped, and the category has a tooltip that explains the A-E scale.
+
+    Parameters
+    ----------
+    bivouac : pandas.Series
+        One row of the bivouacs table.
+    """
     with st.container(border=True):
         st.markdown(f"### {bivouac.get('alias', 'Selected bivouac')}")
         for col, label in DETAIL_FIELDS.items():
